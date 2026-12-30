@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Máquina de Pelúcia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <section class="machine" aria-label="Máquina de Pelúcia">
+      <!-- Topo: Saldo, Título, Progresso Frete -->
+      <header class="hud-top">
+        <div class="hud-row">
+          <button type="button" class="hud-pill" id="btnAddBalance" title="Adicionar crédito de teste">
+            <span class="coin-dot">$</span>
+            <span id="balanceText">R$ 20</span>
+            <span class="plus-badge">+</span>
+          </button>
+
+          <div class="game-title">
+            <span>MÁQUINA</span>
+            <span>DE PELÚCIA</span>
+          </div>
+
+          <div class="hud-right-group">
+            <button type="button" class="hud-pill" id="btnTopInventory" title="Ver inventário">
+              <span class="coin-dot gold">★</span>
+              <span id="topInvCount">0/5</span>
+            </button>
+            <button type="button" class="mute-btn" id="btnMute" title="Ligar/Desligar som" aria-label="Som">
+              🔊
+            </button>
+          </div>
+        </div>
+
+        <div class="shipping-bar">
+          <div class="shipping-label">
+            <span id="shippingText">0/5 PELÚCIAS • FRETE GRÁTIS</span>
+            <span class="truck-icon" aria-hidden="true">🚚</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="shippingFill"></div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Seletor de Máquina / Faixa de Preço -->
+      <nav class="tier-bar" aria-label="Escolha o tamanho da máquina">
+        <button type="button" class="tier-btn" data-tier="pequena">
+          <img src="assets/urso_pelucia.png" class="tier-icon small pixel-art" alt="" />
+          <span class="tier-info">
+            <strong>PEQUENA</strong>
+            <span>R$ 2,00</span>
+          </span>
+        </button>
+
+        <button type="button" class="tier-btn active" data-tier="media">
+          <span class="star-mark">★</span>
+          <img src="assets/urso_pelucia.png" class="tier-icon medium pixel-art" alt="" />
+          <span class="tier-info">
+            <strong>MÉDIA</strong>
+            <span>R$ 5,00</span>
+          </span>
+          <span class="star-mark">★</span>
+        </button>
+
+        <button type="button" class="tier-btn" data-tier="grande">
+          <img src="assets/urso_pelucia.png" class="tier-icon large pixel-art" alt="" />
+          <span class="tier-info">
+            <strong>GRANDE</strong>
+            <span>R$ 10,00</span>
+          </span>
+        </button>
+      </nav>
+
+      <!-- Janela de Vidro -->
+      <div class="glass-viewport" id="glassViewport">
+        <!-- Trilho superior -->
+        <img
+          src="assets/trilho_superior.png"
+          class="top-rail pixel-art"
+          alt="Trilho metálico superior"
+        />
+
+        <!-- Garra (fica atrás da pilha e do cesto ao descer) -->
+        <div class="claw-assembly" id="clawAssembly">
+          <div class="claw-cable" id="clawCable"></div>
+          <div class="claw-head" id="clawHead" data-state="open">
+            <img
+              src="assets/garra_aberta.png"
+              class="claw-img pixel-art"
+              id="clawImg"
+              alt="Garra"
+            />
+            <!-- Fallback em SVG pixel art caso não exista assets/garra_*.png -->
+            <svg class="claw-svg" id="clawSvg" viewBox="0 0 64 76" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="26" y="0" width="12" height="12" fill="#8ea4c2" stroke="#1e2444" stroke-width="2" />
+              <rect x="28" y="2" width="3" height="8" fill="#d7e4f5" />
+              <rect x="20" y="10" width="24" height="14" rx="2" fill="#6f85a6" stroke="#1e2444" stroke-width="2" />
+              <rect x="24" y="12" width="6" height="4" fill="#c7d8ee" />
+              <g class="prong-left">
+                <path d="M22 22 L10 38 L15 62 L24 70 L28 66 L21 58 L17 40 L26 24 Z" fill="#9fb4cf" stroke="#1e2444" stroke-width="2" />
+              </g>
+              <g class="prong-right">
+                <path d="M42 22 L54 38 L49 62 L40 70 L36 66 L43 58 L47 40 L38 24 Z" fill="#9fb4cf" stroke="#1e2444" stroke-width="2" />
+              </g>
+              <rect x="29" y="22" width="6" height="18" fill="#5e7191" stroke="#1e2444" stroke-width="2" />
+            </svg>
+
+            <!-- Prêmio capturado pela garra -->
+            <div class="caught-prize" id="caughtPrize">
+              <img id="caughtPrizeImg" class="pixel-art" src="assets/urso_pelucia.png" alt="Pelúcia capturada" />
+            </div>
+
+            <!-- Brilhos de captura -->
+            <div class="grab-fx" id="grabFx" aria-hidden="true">
+              <span class="spark s1">✦</span>
+              <span class="spark s2">✦</span>
+              <span class="spark s3">!</span>
+              <span class="spark s4">✦</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Carrinho que desliza sobre o trilho -->
+        <img
+          src="assets/carrinho_trilho.png"
+          class="rail-trolley pixel-art"
+          id="railTrolley"
+          alt="Carrinho do trilho"
+        />
+
+        <!-- Pilha densa de pelúcias (frente da garra) -->
+        <img
+          src="assets/pilha_pelucias.png"
+          class="plush-pile pixel-art"
+          alt="Pilha de pelúcias"
+        />
+
+        <!-- Cesto metálico de saída -->
+        <div class="chute-wrap" id="chuteWrap">
+          <img
+            src="assets/cesto_saida.png"
+            class="exit-chute pixel-art"
+            alt="Cesto de saída"
+          />
+          <span class="chute-label">SAÍDA</span>
+        </div>
+
+        <!-- Banner flutuante de chance / pity -->
+        <div class="chance-badge">
+          <div class="chance-pill" id="chanceText">CHANCE: 10% • PITY: +0%</div>
+          <div class="machine-sublabel" id="machineTierLabel">MÁQUINA MÉDIA</div>
+        </div>
+
+        <!-- Toast de resultado dentro do vidro -->
+        <div class="result-toast" id="resultToast" role="status" aria-live="polite"></div>
+      </div>
+
+      <!-- Painel de Botões -->
+      <div class="controls-deck">
+        <div class="arrow-controls">
+          <button type="button" class="arcade-img-btn arrow-btn" id="btnLeft" aria-label="Mover para a esquerda">
+            <img src="assets/botao_esquerda.png" class="pixel-art" alt="Esquerda" draggable="false" />
+          </button>
+          <button type="button" class="arcade-img-btn arrow-btn" id="btnRight" aria-label="Mover para a direita">
+            <img src="assets/botao_direita.png" class="pixel-art" alt="Direita" draggable="false" />
+          </button>
+        </div>
+
+        <button type="button" class="arcade-img-btn grab-btn" id="btnGrab" aria-label="Pegar pelúcia">
+          <img src="assets/botao_pegar.png" class="pixel-art" alt="" draggable="false" />
+          <span class="grab-overlay">
+            <strong class="grab-word">PEGAR!</strong>
+            <span class="grab-price" id="grabPrice">R$ 5,00</span>
+          </span>
+        </button>
+      </div>
+
+      <!-- Barra inferior: Pity System & Inventário -->
+      <footer class="hud-bottom">
+        <div class="bottom-box pity-box">
+          <strong>PITY SYSTEM:</strong>
+          <span id="pityDesc">Próxima tentativa +2% de chance se falhar!</span>
+        </div>
+
+        <button type="button" class="bottom-box inv-box" id="btnInventory">
+          <div class="mini-inv" id="miniInvIcons"></div>
+          <div class="inv-text">
+            <strong>SEU INVENTÁRIO</strong>
+            <span id="bottomInvCount">(0/5 para Envio)</span>
+          </div>
+        </button>
+      </footer>
+    </section>
+
+    <!-- Modal de Inventário / Coleção -->
+    <div class="modal-backdrop" id="invModal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-header">
+          <h2 id="modalTitle">SEU INVENTÁRIO</h2>
+          <button type="button" class="modal-close" id="btnCloseModal" aria-label="Fechar">✕</button>
+        </div>
+        <p class="modal-sub" id="modalShipStatus">Colete 5 pelúcias para liberar o frete grátis!</p>
+        <div class="modal-grid" id="modalGrid"></div>
+        <div class="modal-actions">
+          <button type="button" class="action-btn ship-btn" id="btnRequestShip" disabled>
+            PEDIR ENVIO (0/5)
+          </button>
+          <button type="button" class="action-btn credit-btn" id="btnAddCreditModal">
+            + R$ 20,00
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de Vitória -->
+    <div class="modal-backdrop" id="winModal" hidden>
+      <div class="modal-card win-card" role="dialog" aria-modal="true">
+        <h2 class="win-title">VOCÊ PEGOU!</h2>
+        <div class="win-sprite-box">
+          <img id="winPrizeImg" class="pixel-art" src="assets/urso_pelucia.png" alt="Pelúcia ganha" />
+        </div>
+        <p class="win-name" id="winPrizeName">Urso Caramelo</p>
+        <span class="win-rarity" id="winPrizeRarity">COMUM</span>
+        <button type="button" class="action-btn ship-btn" id="btnCloseWin">CONTINUAR</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
