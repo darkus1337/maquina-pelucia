@@ -1,524 +1,521 @@
 (() => {
-  const SAVE_KEY = "maquina_pelucia_save_v1";
+  const STORAGE_KEY = "maquina_pelucia_save_v2";
+  const DROP_X = 16;          // centro da abertura de cesto_saida.png (% da janela de vidro)
+  const CLAW_MIN_X = 14;
+  const CLAW_MAX_X = 86;
+  const IDLE_CABLE_CQW = 8.0; // comprimento recolhido do cabo
+  const DROP_CABLE_CQW = 54.0; // comprimento estendido até as pelúcias
+  const CAR_MAX_SPEED = 46;   // % da largura do vidro por segundo
+  const SHIP_GOAL = 5;
 
   const TIERS = {
-    pequena: { label: "MÁQUINA PEQUENA", price: 2, baseChance: 22, pityStep: 4, maxPity: 50 },
-    media:   { label: "MÁQUINA MÉDIA",   price: 5, baseChance: 10, pityStep: 2, maxPity: 50 },
-    grande:  { label: "MÁQUINA GRANDE",  price: 10, baseChance: 6, pityStep: 2, maxPity: 60 },
+    pequena: { name: "MÁQUINA PEQUENA", price: 2, baseChance: 22, pityStep: 3, maxChance: 85 },
+    media:   { name: "MÁQUINA MÉDIA",   price: 5, baseChance: 12, pityStep: 2, maxChance: 75 },
+    grande:  { name: "MÁQUINA GRANDE",  price: 10, baseChance: 6, pityStep: 2, maxChance: 65 }
   };
 
-  const PLUSH_POOL = [
-    { id: "caramelo", name: "Urso Caramelo",      rarity: "COMUM",    variant: "variant-caramelo", weight: 32 },
-    { id: "rosa",     name: "Urso Rosa Morango",  rarity: "COMUM",    variant: "variant-rosa",     weight: 26 },
-    { id: "menta",    name: "Urso Menta",         rarity: "INCOMUM",  variant: "variant-menta",    weight: 18 },
-    { id: "celeste",  name: "Urso Celeste",       rarity: "RARO",     variant: "variant-celeste",  weight: 12 },
-    { id: "lavanda",  name: "Urso Lavanda",       rarity: "ÉPICO",    variant: "variant-lavanda",  weight: 8  },
-    { id: "dourado",  name: "Urso Dourado",       rarity: "LENDÁRIO", variant: "variant-dourado",  weight: 4  },
-  ];
-
-  const CLAW_SPRITES = {
-    open: "assets/garra_aberta.png",
-    semi: "assets/garra_semiaberta.png",
-    closed: "assets/garra_fechada.png",
-  };
-
-  const MIN_X = 16;   // Posição sobre o cesto de saída
-  const MAX_X = 85;   // Limite direito dentro do vidro
-  const HOME_X = 50;
-  const MOVE_SPEED = 42; // % por segundo
-  const CABLE_REST_PX = 20;
-
-  // Estado salvo
   const defaultState = {
-    balance: 20,
+    balance: 15,
     tier: "media",
+    inventory: 0,
     pity: { pequena: 0, media: 0, grande: 0 },
-    inventory: [], // lista de ids
-    muted: false,
+    muted: false
   };
-
-  let state = loadState();
-  let clawX = HOME_X;
-  let movingDir = 0; // -1, 0, 1
-  let isBusy = false;
-  let lastTs = 0;
-  let audioCtx = null;
-
-  // Elementos
-  const el = {
-    glassViewport: document.getElementById("glassViewport"),
-    clawAssembly: document.getElementById("clawAssembly"),
-    clawCable: document.getElementById("clawCable"),
-    clawHead: document.getElementById("clawHead"),
-    clawImg: document.getElementById("clawImg"),
-    railTrolley: document.getElementById("railTrolley"),
-    caughtPrize: document.getElementById("caughtPrize"),
-    caughtPrizeImg: document.getElementById("caughtPrizeImg"),
-    grabFx: document.getElementById("grabFx"),
-    balanceText: document.getElementById("balanceText"),
-    topInvCount: document.getElementById("topInvCount"),
-    shippingText: document.getElementById("shippingText"),
-    shippingFill: document.getElementById("shippingFill"),
-    chanceText: document.getElementById("chanceText"),
-    machineTierLabel: document.getElementById("machineTierLabel"),
-    pityDesc: document.getElementById("pityDesc"),
-    grabPrice: document.getElementById("grabPrice"),
-    miniInvIcons: document.getElementById("miniInvIcons"),
-    bottomInvCount: document.getElementById("bottomInvCount"),
-    resultToast: document.getElementById("resultToast"),
-    btnLeft: document.getElementById("btnLeft"),
-    btnRight: document.getElementById("btnRight"),
-    btnGrab: document.getElementById("btnGrab"),
-    btnMute: document.getElementById("btnMute"),
-    btnAddBalance: document.getElementById("btnAddBalance"),
-    btnTopInventory: document.getElementById("btnTopInventory"),
-    btnInventory: document.getElementById("btnInventory"),
-    invModal: document.getElementById("invModal"),
-    btnCloseModal: document.getElementById("btnCloseModal"),
-    modalGrid: document.getElementById("modalGrid"),
-    modalShipStatus: document.getElementById("modalShipStatus"),
-    btnRequestShip: document.getElementById("btnRequestShip"),
-    btnAddCreditModal: document.getElementById("btnAddCreditModal"),
-    winModal: document.getElementById("winModal"),
-    winPrizeImg: document.getElementById("winPrizeImg"),
-    winPrizeName: document.getElementById("winPrizeName"),
-    winPrizeRarity: document.getElementById("winPrizeRarity"),
-    btnCloseWin: document.getElementById("btnCloseWin"),
-    tierBtns: Array.from(document.querySelectorAll(".tier-btn")),
-  };
-
-  // Verifica se o sprite PNG da garra existe; caso contrário, ativa SVG fallback
-  let useSvgClaw = false;
-  el.clawImg.addEventListener("error", () => {
-    useSvgClaw = true;
-    el.clawHead.classList.add("use-svg");
-  });
-
-  function setClawState(nextState) {
-    el.clawHead.dataset.state = nextState;
-    if (!useSvgClaw && CLAW_SPRITES[nextState]) {
-      el.clawImg.src = CLAW_SPRITES[nextState];
-    }
-  }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return structuredClone(defaultState);
       const parsed = JSON.parse(raw);
       return {
         ...structuredClone(defaultState),
         ...parsed,
-        pity: { ...defaultState.pity, ...(parsed.pity || {}) },
-        inventory: Array.isArray(parsed.inventory) ? parsed.inventory : [],
+        pity: { ...defaultState.pity, ...(parsed.pity || {}) }
       };
     } catch {
       return structuredClone(defaultState);
     }
   }
 
+  let state = loadState();
+
   function saveState() {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-    } catch {
-      // ignora se storage estiver bloqueado
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {}
+  }
+
+  // Elementos DOM
+  const cabinet = document.getElementById("cabinet");
+  const machineBg = document.getElementById("machineBg");
+  const plushPile = document.getElementById("plushPile");
+  const balanceText = document.getElementById("balanceText");
+  const addBalanceBtn = document.getElementById("addBalanceBtn");
+  const invCountTop = document.getElementById("invCountTop");
+  const muteBtn = document.getElementById("muteBtn");
+  const shipProgressText = document.getElementById("shipProgressText");
+  const shipFill = document.getElementById("shipFill");
+  const tierButtons = Array.from(document.querySelectorAll(".tier-tab"));
+  const railTrolley = document.getElementById("railTrolley");
+  const clawPendulum = document.getElementById("clawPendulum");
+  const clawCable = document.getElementById("clawCable");
+  const clawImg = document.getElementById("clawImg");
+  const caughtPlush = document.getElementById("caughtPlush");
+  const droppingPlush = document.getElementById("droppingPlush");
+  const chanceText = document.getElementById("chanceText");
+  const pityText = document.getElementById("pityText");
+  const tierNameText = document.getElementById("tierNameText");
+  const btnLeft = document.getElementById("btnLeft");
+  const btnRight = document.getElementById("btnRight");
+  const btnLeftImg = document.getElementById("btnLeftImg");
+  const btnRightImg = document.getElementById("btnRightImg");
+  const btnLeftSvg = document.getElementById("btnLeftSvg");
+  const btnRightSvg = document.getElementById("btnRightSvg");
+  const btnGrab = document.getElementById("btnGrab");
+  const grabPriceText = document.getElementById("grabPriceText");
+  const pityNoteText = document.getElementById("pityNoteText");
+  const invGrid = document.getElementById("invGrid");
+  const invSubText = document.getElementById("invSubText");
+  const toastBanner = document.getElementById("toastBanner");
+  const winModal = document.getElementById("winModal");
+  const winTitle = document.getElementById("winTitle");
+  const winDesc = document.getElementById("winDesc");
+  const winCloseBtn = document.getElementById("winCloseBtn");
+  const shipModal = document.getElementById("shipModal");
+  const shipCloseBtn = document.getElementById("shipCloseBtn");
+
+  // Fallback automático de extensão (.png / .jpeg / .jpg / maiúsculas)
+  function attachAssetFallback(imgEl, baseName, onAllFailed) {
+    const candidates = [
+      assets/${baseName}.png,
+      assets/${baseName}.jpeg,
+      assets/${baseName}.jpg,
+      assets/${baseName}.PNG,
+      assets/${baseName}.JPEG,
+      assets/${baseName}.JPG
+    ];
+    let idx = 0;
+
+    function tryNext() {
+      idx += 1;
+      if (idx < candidates.length) {
+        imgEl.src = candidates[idx];
+      } else {
+        console.warn([PEREZ] Asset não encontrado em assets/: ${baseName}.(png/jpeg/jpg));
+        if (onAllFailed) onAllFailed();
+      }
+    }
+
+    imgEl.addEventListener("error", tryNext);
+    // Se já falhou antes do listener registrar:
+    if (imgEl.complete && imgEl.naturalWidth === 0) {
+      tryNext();
     }
   }
 
-  function formatBRL(val) {
-    return `R$ ${val.toFixed(2).replace(".", ",")}`;
-  }
+  attachAssetFallback(machineBg, "maquina_fundo", () => {
+    machineBg.classList.add("hidden");
+    cabinet.classList.add("no-bg");
+  });
 
-  function playTone(freq, duration = 0.08, type = "square", volume = 0.05, slideTo = null) {
+  attachAssetFallback(plushPile, "pilha_pelucias", () => {
+    plushPile.classList.add("hidden");
+  });
+
+  attachAssetFallback(btnLeftImg, "botao_esquerda", () => {
+    btnLeftImg.classList.add("hidden");
+    btnLeftSvg.classList.remove("hidden");
+  });
+
+  attachAssetFallback(btnRightImg, "botao_direita", () => {
+    btnRightImg.classList.add("hidden");
+    btnRightSvg.classList.remove("hidden");
+  });
+
+  // Áudio retrô simples (Web Audio API)
+  let audioCtx = null;
+  function beep(freq, dur = 0.08, type = "square", gainVal = 0.045) {
     if (state.muted) return;
     try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
       if (audioCtx.state === "suspended") audioCtx.resume();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-      if (slideTo) {
-        osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
-      }
-      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start();
-      osc.stop(audioCtx.currentTime + duration);
-    } catch {
-      // ignora bloqueio de áudio
-    }
+      osc.stop(audioCtx.currentTime + dur);
+    } catch {}
   }
 
-  function playWinFanfare() {
-    [523, 659, 784, 1046].forEach((f, idx) => {
-      setTimeout(() => playTone(f, 0.14, "square", 0.055), idx * 90);
-    });
+  function showToast(msg, ms = 1800) {
+    toastBanner.textContent = msg;
+    toastBanner.classList.remove("hidden");
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => toastBanner.classList.add("hidden"), ms);
   }
 
-  function playMissSound() {
-    playTone(300, 0.22, "sawtooth", 0.04, 140);
+  function formatBRL(v) {
+    return R$ ${v.toFixed(2).replace(".", ",")};
   }
 
-  function pickRandomPlush() {
-    const total = PLUSH_POOL.reduce((sum, p) => sum + p.weight, 0);
-    let r = Math.random() * total;
-    for (const item of PLUSH_POOL) {
-      r -= item.weight;
-      if (r <= 0) return item;
-    }
-    return PLUSH_POOL[0];
+  function getCurrentTier() {
+    return TIERS[state.tier] || TIERS.media;
   }
 
-  function updateClawPosition(x) {
-    clawX = Math.max(MIN_X, Math.min(MAX_X, x));
-    el.clawAssembly.style.left = `${clawX}%`;
-    el.railTrolley.style.left = `${clawX}%`;
-  }
-
-  function updateHUD() {
-    const tier = TIERS[state.tier];
+  function getCurrentChance() {
+    const t = getCurrentTier();
     const pityBonus = state.pity[state.tier] || 0;
-    const totalChance = Math.min(95, tier.baseChance + pityBonus);
-    const invCount = state.inventory.length;
-    const capped = Math.min(5, invCount);
+    return Math.min(t.maxChance, t.baseChance + pityBonus);
+  }
 
-    el.balanceText.textContent = `R$ ${state.balance}`;
-    el.grabPrice.textContent = formatBRL(tier.price);
-    el.chanceText.textContent = `CHANCE: ${totalChance}% • PITY: +${pityBonus}%`;
-    el.machineTierLabel.textContent = tier.label;
-    el.pityDesc.textContent = `Próxima tentativa +${tier.pityStep}% de chance se falhar!`;
+  function renderUI() {
+    const t = getCurrentTier();
+    const pityBonus = state.pity[state.tier] || 0;
+    const totalChance = getCurrentChance();
 
-    el.topInvCount.textContent = `${invCount}/5`;
-    el.bottomInvCount.textContent = `(${invCount}/5 para Envio)`;
-    el.shippingText.textContent =
-      invCount >= 5
-        ? `${invCount}/5 PELÚCIAS • FRETE GRÁTIS LIBERADO!`
-        : `${invCount}/5 PELÚCIAS • FRETE GRÁTIS`;
-    el.shippingFill.style.width = `${(capped / 5) * 100}%`;
+    balanceText.textContent = R$ ${state.balance.toFixed(0)};
+    invCountTop.textContent = ${state.inventory}/${SHIP_GOAL};
+    shipProgressText.textContent = ${state.inventory}/${SHIP_GOAL} PELÚCIAS • FRETE GRÁTIS;
+    shipFill.style.width = ${Math.min(100, (state.inventory / SHIP_GOAL) * 100)}%;
 
-    el.tierBtns.forEach((btn) => {
+    tierButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tier === state.tier);
     });
 
-    el.btnMute.textContent = state.muted ? "🔇" : "🔊";
+    chanceText.textContent = ${totalChance}%;
+    pityText.textContent = +${pityBonus}%;
+    tierNameText.textContent = t.name;
+    grabPriceText.textContent = formatBRL(t.price);
+    pityNoteText.innerHTML = Próxima tentativa <b>+${t.pityStep}%</b> de chance se falhar!;
+    invSubText.textContent = (${state.inventory}/${SHIP_GOAL} para Envio);
+    muteBtn.textContent = state.muted ? "🔇" : "🔊";
 
-    // Mini ícones no canto inferior direito
-    el.miniInvIcons.innerHTML = "";
-    const previewCount = 3;
-    for (let i = 0; i < previewCount; i++) {
-      const id = state.inventory[state.inventory.length - previewCount + i];
+    // Miniatura do inventário (3 slots visuais compactos)
+    invGrid.innerHTML = "";
+    const shown = Math.min(state.inventory, 3);
+    for (let i = 0; i < 3; i++) {
       const img = document.createElement("img");
-      img.className = "pixel-art";
-      if (id) {
-        const plush = PLUSH_POOL.find((p) => p.id === id) || PLUSH_POOL[0];
-        img.src = "assets/urso_pelucia.png";
-        img.classList.add(plush.variant);
-        img.alt = plush.name;
-      } else {
-        img.src = "assets/urso_misterioso.png";
-        img.alt = "Pelúcia bloqueada";
-      }
-      el.miniInvIcons.appendChild(img);
+      img.draggable = false;
+      const isWon = i < shown;
+      img.src = isWon ? "assets/urso_pelucia.png" : "assets/urso_misterioso.png";
+      img.alt = isWon ? "Pelúcia obtida" : "Silhueta misteriosa";
+      invGrid.appendChild(img);
     }
-
-    el.btnGrab.disabled = isBusy;
   }
 
-  let toastTimer = null;
-  function showToast(msg, isMiss = false) {
-    clearTimeout(toastTimer);
-    el.resultToast.textContent = msg;
-    el.resultToast.classList.toggle("miss", isMiss);
-    el.resultToast.classList.add("show");
-    toastTimer = setTimeout(() => {
-      el.resultToast.classList.remove("show");
-    }, 2100);
+  // Estado da física do pêndulo e da máquina
+  let clawX = 50;
+  let clawVel = 0;
+  let prevVel = 0;
+  let cableLen = IDLE_CABLE_CQW;
+  let angleRad = 0;
+  let angVel = 0;
+
+  let leftHeld = false;
+  let rightHeld = false;
+  let phase = "idle"; // idle | lowering | grabbing | rising | carrying | dropping | returning
+  let phaseTimer = 0;
+  let willWin = false;
+  let dropAnimY = 0;
+
+  function setClawSprite(mode) {
+    if (mode === "open") clawImg.src = "assets/garra_aberta.png";
+    else if (mode === "semi") clawImg.src = "assets/garra_semiaberta.png";
+    else clawImg.src = "assets/garra_fechada.png";
   }
 
-  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
-
-  function animateCable(targetHeightPx, durationMs) {
-    return new Promise((resolve) => {
-      const start = parseFloat(el.clawCable.style.height) || CABLE_REST_PX;
-      const startTime = performance.now();
-      function step(now) {
-        const t = Math.min(1, (now - startTime) / durationMs);
-        const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        el.clawCable.style.height = `${start + (targetHeightPx - start) * eased}px`;
-        if (t < 1) requestAnimationFrame(step);
-        else resolve();
-      }
-      requestAnimationFrame(step);
-    });
+  function applyTransform() {
+    const deg = (angleRad * 180) / Math.PI;
+    railTrolley.style.left = ${clawX}%;
+    clawPendulum.style.left = ${clawX}%;
+    clawPendulum.style.transform = translateX(-50%) rotate(${deg.toFixed(2)}deg);
+    clawCable.style.height = ${cableLen.toFixed(2)}cqw;
   }
 
-  function animateClawX(targetX, durationMs) {
-    return new Promise((resolve) => {
-      const startX = clawX;
-      const startTime = performance.now();
-      function step(now) {
-        const t = Math.min(1, (now - startTime) / durationMs);
-        const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        updateClawPosition(startX + (targetX - startX) * eased);
-        if (t < 1) requestAnimationFrame(step);
-        else resolve();
-      }
-      requestAnimationFrame(step);
-    });
-  }
-
-  async function runGrabSequence() {
-    if (isBusy) return;
-    const tier = TIERS[state.tier];
-
-    if (state.balance < tier.price) {
-      playMissSound();
-      showToast("SALDO INSUFICIENTE! Clique no + para recarregar.", true);
+  function startGrab() {
+    if (phase !== "idle") return;
+    const t = getCurrentTier();
+    if (state.balance < t.price) {
+      showToast("SALDO INSUFICIENTE! TOQUE NO +");
+      beep(190, 0.16, "sawtooth", 0.05);
       return;
     }
 
-    isBusy = true;
-    movingDir = 0;
-    state.balance -= tier.price;
+    state.balance -= t.price;
+    const chance = getCurrentChance();
+    willWin = Math.random() * 100 < chance;
     saveState();
-    updateHUD();
+    renderUI();
 
-    const glassH = el.glassViewport.clientHeight || 400;
-    const maxDrop = Math.round(glassH * 0.56);
-    const midLift = Math.round(glassH * 0.14);
+    btnGrab.disabled = true;
+    leftHeld = false;
+    rightHeld = false;
+    btnLeft.classList.remove("is-pressed");
+    btnRight.classList.remove("is-pressed");
 
-    // Determina sucesso com base na chance atual + pity
-    const pityBonus = state.pity[state.tier] || 0;
-    const totalChance = Math.min(95, tier.baseChance + pityBonus);
-    const won = Math.random() * 100 < totalChance;
-    const rolledPlush = pickRandomPlush();
+    phase = "lowering";
+    phaseTimer = 0;
+    setClawSprite("open");
+    beep(420, 0.09, "square");
+  }
 
-    // 1. Abrir e descer atrás da pilha
-    setClawState("open");
-    playTone(420, 0.18, "triangle", 0.04, 180);
-    await animateCable(maxDrop, 900);
-
-    // 2. Fechar garras
-    setClawState("semi");
-    await sleep(160);
-    setClawState("closed");
-    playTone(220, 0.12, "square", 0.04);
-
-    // Mostra o prêmio preso (se falhar, escorrega no meio da subida!)
-    el.caughtPrizeImg.src = "assets/urso_pelucia.png";
-    el.caughtPrizeImg.className = `pixel-art ${won ? rolledPlush.variant : ""}`;
-    if (!won) {
-      el.caughtPrizeImg.src = "assets/urso_misterioso.png";
-    }
-    el.caughtPrize.classList.remove("slipping");
-    el.caughtPrize.classList.add("visible");
-    if (won) el.grabFx.classList.add("active");
-    await sleep(260);
-
+  function finishRound(won) {
+    const t = getCurrentTier();
     if (won) {
-      // 3a. Subida vitoriosa
-      playTone(300, 0.3, "triangle", 0.04, 580);
-      await animateCable(midLift, 850);
-
-      // Leva até o cesto de saída
-      await animateClawX(MIN_X, 900);
-
-      // Abre e solta dentro do cesto
-      setClawState("open");
-      el.grabFx.classList.remove("active");
-      el.caughtPrize.classList.add("slipping");
-      playTone(660, 0.18, "square", 0.045, 320);
-      await sleep(550);
-      el.caughtPrize.classList.remove("visible", "slipping");
-
-      // Atualiza pity e inventário
       state.pity[state.tier] = 0;
-      state.inventory.push(rolledPlush.id);
+      state.inventory += 1;
       saveState();
+      renderUI();
+      beep(660, 0.1, "square");
+      setTimeout(() => beep(880, 0.16, "square"), 90);
 
-      await animateCable(CABLE_REST_PX, 420);
-      playWinFanfare();
-      openWinModal(rolledPlush);
-    } else {
-      // 3b. Sobe um pouco e escorrega
-      await animateCable(Math.round(glassH * 0.34), 480);
-      el.caughtPrize.classList.add("slipping");
-      playMissSound();
-      await sleep(520);
-      el.caughtPrize.classList.remove("visible", "slipping");
-      setClawState("open");
-      await animateCable(CABLE_REST_PX, 550);
-
-      state.pity[state.tier] = Math.min(tier.maxPity, pityBonus + tier.pityStep);
-      saveState();
-      showToast(`Escorregou! Pity +${tier.pityStep}% nesta máquina.`, true);
-    }
-
-    isBusy = false;
-    updateHUD();
-  }
-
-  function openWinModal(plush) {
-    el.winPrizeImg.src = "assets/urso_pelucia.png";
-    el.winPrizeImg.className = `pixel-art ${plush.variant}`;
-    el.winPrizeName.textContent = plush.name;
-    el.winPrizeRarity.textContent = plush.rarity;
-    el.winModal.hidden = false;
-  }
-
-  function openInventoryModal() {
-    const counts = {};
-    state.inventory.forEach((id) => {
-      counts[id] = (counts[id] || 0) + 1;
-    });
-
-    el.modalGrid.innerHTML = "";
-    PLUSH_POOL.forEach((plush) => {
-      const qty = counts[plush.id] || 0;
-      const slot = document.createElement("div");
-      slot.className = "inv-slot";
-
-      const img = document.createElement("img");
-      img.className = "pixel-art";
-      if (qty > 0) {
-        img.src = "assets/urso_pelucia.png";
-        img.classList.add(plush.variant);
-        img.alt = plush.name;
+      if (state.inventory >= SHIP_GOAL) {
+        shipModal.classList.remove("hidden");
       } else {
-        img.src = "assets/urso_misterioso.png";
-        img.alt = "Não descoberto";
+        winTitle.textContent = "VOCÊ GANHOU!";
+        winDesc.textContent = Urso capturado! Agora você tem ${state.inventory}/${SHIP_GOAL} pelúcias.;
+        winModal.classList.remove("hidden");
       }
-
-      const name = document.createElement("div");
-      name.className = "inv-slot-name";
-      name.textContent = qty > 0 ? plush.name : "???";
-
-      const qtyEl = document.createElement("div");
-      qtyEl.className = "inv-slot-qty";
-      qtyEl.textContent = qty > 0 ? `x${qty}` : "Bloqueado";
-
-      slot.append(img, name, qtyEl);
-      el.modalGrid.appendChild(slot);
-    });
-
-    const total = state.inventory.length;
-    el.modalShipStatus.textContent =
-      total >= 5
-        ? `Você tem ${total} pelúcias! Envio grátis disponível (modo demonstração).`
-        : `Faltam ${5 - total} pelúcia(s) para liberar o frete grátis.`;
-    el.btnRequestShip.disabled = total < 5;
-    el.btnRequestShip.textContent = `PEDIR ENVIO (${total}/5)`;
-    el.invModal.hidden = false;
-  }
-
-  function addTestCredit() {
-    state.balance += 20;
-    saveState();
-    updateHUD();
-    playTone(720, 0.09, "square", 0.04, 960);
-    showToast("+ R$ 20,00 adicionados!");
-  }
-
-  // Loop de movimento contínuo da garra
-  function gameLoop(ts) {
-    if (!lastTs) lastTs = ts;
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
-    lastTs = ts;
-
-    if (!isBusy && movingDir !== 0) {
-      updateClawPosition(clawX + movingDir * MOVE_SPEED * dt);
+    } else {
+      state.pity[state.tier] = Math.min(
+        t.maxChance - t.baseChance,
+        (state.pity[state.tier] || 0) + t.pityStep
+      );
+      saveState();
+      renderUI();
+      showToast(ESCAPOU! PITY +${t.pityStep}%);
+      beep(240, 0.16, "sawtooth", 0.045);
     }
-    requestAnimationFrame(gameLoop);
+
+    btnGrab.disabled = false;
+    phase = "idle";
   }
 
-  // Bind botões direcionais (mouse + toque)
-  function bindHoldButton(btn, dir) {
+  // Loop principal em 60fps com pêndulo físico real
+  let lastTs = performance.now();
+  function tick(now) {
+    const dt = Math.min((now - lastTs) / 1000, 0.04);
+    lastTs = now;
+    phaseTimer += dt;
+    prevVel = clawVel;
+
+    if (phase === "idle") {
+      const dir = (leftHeld ? -1 : 0) + (rightHeld ? 1 : 0);
+      const targetVel = dir * CAR_MAX_SPEED;
+      clawVel += (targetVel - clawVel) * Math.min(1, dt * 11);
+      clawX += clawVel * dt;
+
+      if (clawX <= CLAW_MIN_X) {
+        clawX = CLAW_MIN_X;
+        if (clawVel < 0) clawVel = 0;
+      } else if (clawX >= CLAW_MAX_X) {
+        clawX = CLAW_MAX_X;
+        if (clawVel > 0) clawVel = 0;
+      }
+    } else if (phase === "lowering") {
+      clawVel *= Math.max(0, 1 - dt * 12);
+      clawX += clawVel * dt;
+      cableLen += 36 * dt;
+      if (cableLen >= DROP_CABLE_CQW) {
+        cableLen = DROP_CABLE_CQW;
+        phase = "grabbing";
+        phaseTimer = 0;
+        setClawSprite("semi");
+        beep(300, 0.07, "triangle");
+      }
+    } else if (phase === "grabbing") {
+      clawVel *= Math.max(0, 1 - dt * 14);
+      if (phaseTimer >= 0.22) {
+        setClawSprite("closed");
+        if (willWin) {
+          caughtPlush.classList.remove("hidden");
+        }
+        phase = "rising";
+        phaseTimer = 0;
+        beep(510, 0.08, "square");
+      }
+    } else if (phase === "rising") {
+      clawVel *= Math.max(0, 1 - dt * 12);
+      cableLen -= 32 * dt;
+      // Escapa no meio da subida se perdeu (efeito arcade realista!)
+      if (!willWin && phaseTimer > 0.45 && caughtPlush.classList.contains("hidden")) {
+        // só solta efeito de "semiaberta" na subida
+        setClawSprite("semi");
+      }
+      if (cableLen <= IDLE_CABLE_CQW) {
+        cableLen = IDLE_CABLE_CQW;
+        if (willWin) {
+          phase = "carrying";
+          phaseTimer = 0;
+        } else {
+          setClawSprite("open");
+          finishRound(false);
+        }
+      }
+    } else if (phase === "carrying") {
+      const dist = DROP_X - clawX;
+      const desired = Math.max(-36, Math.min(36, dist * 3.8));
+      clawVel += (desired - clawVel) * Math.min(1, dt * 8);
+      clawX += clawVel * dt;
+      if (Math.abs(dist) < 0.7 && Math.abs(clawVel) < 3) {
+        clawX = DROP_X;
+        clawVel = 0;
+        phase = "dropping";
+        phaseTimer = 0;
+        setClawSprite("open");
+        caughtPlush.classList.add("hidden");
+        droppingPlush.style.left = ${DROP_X}%;
+        dropAnimY = 30;
+        droppingPlush.style.top = ${dropAnimY}%;
+        droppingPlush.style.opacity = "1";
+        droppingPlush.classList.remove("hidden");
+        beep(360, 0.09, "triangle");
+      }
+    } else if (phase === "dropping") {
+      dropAnimY += 95 * dt;
+      droppingPlush.style.top = ${dropAnimY}%;
+      if (dropAnimY > 68) {
+        droppingPlush.style.opacity = ${Math.max(0, 1 - (dropAnimY - 68) / 14)};
+      }
+      if (phaseTimer >= 0.56) {
+        droppingPlush.classList.add("hidden");
+        phase = "returning";
+        phaseTimer = 0;
+      }
+    } else if (phase === "returning") {
+      const dist = 50 - clawX;
+      const desired = Math.max(-42, Math.min(42, dist * 4));
+      clawVel += (desired - clawVel) * Math.min(1, dt * 8);
+      clawX += clawVel * dt;
+      if (Math.abs(dist) < 0.8 && Math.abs(clawVel) < 3) {
+        clawX = 50;
+        clawVel = 0;
+        finishRound(true);
+      }
+    }
+
+    // Dinâmica real de pêndulo amortecido puxado pela aceleração do carrinho
+    const accel = (clawVel - prevVel) / Math.max(dt, 0.008);
+    const effectiveL = 0.55 + (cableLen / 100) * 1.15;
+    const gravityTorque = -(20.0 / effectiveL) * Math.sin(angleRad);
+    // Acelerar para direita (+accel) -> garra inclina para trás/esquerda (+deg em CSS)
+    const driveTorque = (accel * 0.0115) * Math.cos(angleRad);
+    const damping = phase === "lowering" || phase === "rising" ? 3.4 : 1.7;
+
+    angVel += (gravityTorque + driveTorque - damping * angVel) * dt;
+    angleRad += angVel * dt;
+
+    // Limita balanço extremo para ficar natural dentro do vidro
+    const maxAngle = 0.42; // ~24 graus
+    if (angleRad > maxAngle) {
+      angleRad = maxAngle;
+      angVel *= -0.35;
+    } else if (angleRad < -maxAngle) {
+      angleRad = -maxAngle;
+      angVel *= -0.35;
+    }
+
+    applyTransform();
+    requestAnimationFrame(tick);
+  }
+
+  // Eventos de controle (toque, mouse e teclado)
+  function bindHoldButton(btn, onChange) {
     const start = (e) => {
       e.preventDefault();
-      if (isBusy) return;
-      movingDir = dir;
-      btn.classList.add("pressed");
-      playTone(dir < 0 ? 320 : 380, 0.04, "square", 0.025);
+      if (phase !== "idle") return;
+      onChange(true);
+      btn.classList.add("is-pressed");
     };
-    const end = () => {
-      if (movingDir === dir) movingDir = 0;
-      btn.classList.remove("pressed");
+    const stop = () => {
+      onChange(false);
+      btn.classList.remove("is-pressed");
     };
     btn.addEventListener("pointerdown", start);
-    btn.addEventListener("pointerup", end);
-    btn.addEventListener("pointerleave", end);
-    btn.addEventListener("pointercancel", end);
+    btn.addEventListener("pointerup", stop);
+    btn.addEventListener("pointercancel", stop);
+    btn.addEventListener("pointerleave", stop);
+    btn.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
-  bindHoldButton(el.btnLeft, -1);
-  bindHoldButton(el.btnRight, 1);
+  bindHoldButton(btnLeft, (v) => { leftHeld = v; });
+  bindHoldButton(btnRight, (v) => { rightHeld = v; });
+  btnGrab.addEventListener("click", startGrab);
 
-  el.btnGrab.addEventListener("click", runGrabSequence);
-
-  el.tierBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (isBusy) return;
-      state.tier = btn.dataset.tier;
-      saveState();
-      updateHUD();
-      playTone(540, 0.05, "square", 0.03);
-    });
-  });
-
-  el.btnMute.addEventListener("click", () => {
-    state.muted = !state.muted;
-    saveState();
-    updateHUD();
-  });
-
-  el.btnAddBalance.addEventListener("click", addTestCredit);
-  el.btnAddCreditModal.addEventListener("click", addTestCredit);
-  el.btnTopInventory.addEventListener("click", openInventoryModal);
-  el.btnInventory.addEventListener("click", openInventoryModal);
-  el.btnCloseModal.addEventListener("click", () => { el.invModal.hidden = true; });
-  el.btnCloseWin.addEventListener("click", () => { el.winModal.hidden = true; });
-
-  el.btnRequestShip.addEventListener("click", () => {
-    if (state.inventory.length < 5) return;
-    state.inventory = [];
-    saveState();
-    updateHUD();
-    el.invModal.hidden = true;
-    playWinFanfare();
-    showToast("Pedido de envio simulado com sucesso!");
-  });
-
-  // Teclado: setas / A / D e Espaço / Enter
   window.addEventListener("keydown", (e) => {
-    if (!el.invModal.hidden || !el.winModal.hidden) return;
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-      if (!isBusy) movingDir = -1;
-      el.btnLeft.classList.add("pressed");
+      if (phase === "idle") { leftHeld = true; btnLeft.classList.add("is-pressed"); }
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-      if (!isBusy) movingDir = 1;
-      el.btnRight.classList.add("pressed");
+      if (phase === "idle") { rightHeld = true; btnRight.classList.add("is-pressed"); }
     } else if (e.key === " " || e.key === "Enter") {
+      if (!winModal.classList.contains("hidden")) {
+        winModal.classList.add("hidden");
+        return;
+      }
+      if (!shipModal.classList.contains("hidden")) {
+        shipCloseBtn.click();
+        return;
+      }
       e.preventDefault();
-      runGrabSequence();
+      startGrab();
     }
   });
 
   window.addEventListener("keyup", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-      if (movingDir === -1) movingDir = 0;
-      el.btnLeft.classList.remove("pressed");
+      leftHeld = false;
+      btnLeft.classList.remove("is-pressed");
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-      if (movingDir === 1) movingDir = 0;
-      el.btnRight.classList.remove("pressed");
+      rightHeld = false;
+      btnRight.classList.remove("is-pressed");
     }
   });
 
+  tierButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (phase !== "idle") return;
+      state.tier = btn.dataset.tier;
+      saveState();
+      renderUI();
+      beep(520, 0.06, "square");
+    });
+  });
+
+  addBalanceBtn.addEventListener("click", () => {
+    state.balance += 10;
+    saveState();
+    renderUI();
+    showToast("+R$ 10 DE SALDO DE TESTE!");
+    beep(740, 0.08, "triangle");
+  });
+
+  muteBtn.addEventListener("click", () => {
+    state.muted = !state.muted;
+    saveState();
+    renderUI();
+  });
+
+  winCloseBtn.addEventListener("click", () => {
+    winModal.classList.add("hidden");
+  });
+
+  shipCloseBtn.addEventListener("click", () => {
+    shipModal.classList.add("hidden");
+    state.inventory = 0;
+    saveState();
+    renderUI();
+    showToast("PEDIDO ENVIADO (SIMULAÇÃO)!");
+  });
+
   // Inicialização
-  el.clawCable.style.height = `${CABLE_REST_PX}px`;
-  updateClawPosition(HOME_X);
-  updateHUD();
-  requestAnimationFrame(gameLoop);
+  renderUI();
+  applyTransform();
+  requestAnimationFrame(tick);
 })();
