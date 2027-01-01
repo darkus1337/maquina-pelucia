@@ -7,12 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <main class="stage">
     <section class="cabinet" id="cabinet" aria-label="Máquina de Pelúcia">
-      <!-- Fundo da máquina (com fallback automático de extensão e moldura CSS) -->
       <img
         id="machineBg"
         class="machine-bg"
@@ -23,7 +22,6 @@
       />
       <div class="cabinet-fallback" id="cabinetFallback" aria-hidden="true"></div>
 
-      <!-- Barra superior -->
       <header class="top-bar">
         <div class="pill balance-pill">
           <span class="coin-dot" aria-hidden="true">$</span>
@@ -42,7 +40,6 @@
         </div>
       </header>
 
-      <!-- Barra de frete grátis -->
       <section class="shipping-panel" aria-label="Progresso de frete grátis">
         <div class="ship-header">
           <span id="shipProgressText">0/5 PELÚCIAS • FRETE GRÁTIS</span>
@@ -64,7 +61,6 @@
         </div>
       </section>
 
-      <!-- Seletor de máquinas -->
       <nav class="tier-tabs" id="tierTabs" aria-label="Tipo de máquina">
         <button class="tier-tab" type="button" data-tier="pequena">
           <img src="assets/urso_pelucia.png" alt="" draggable="false" />
@@ -82,9 +78,7 @@
         </button>
       </nav>
 
-      <!-- Área interna do vidro -->
       <section class="glass-viewport" id="glassViewport">
-        <!-- Trilho superior -->
         <img
           id="topRail"
           class="top-rail"
@@ -93,7 +87,6 @@
           draggable="false"
         />
 
-        <!-- Pilha de pelúcias no fundo -->
         <img
           id="plushPile"
           class="plush-pile"
@@ -103,7 +96,6 @@
           draggable="false"
         />
 
-        <!-- Carrinho no trilho -->
         <img
           id="railTrolley"
           class="rail-trolley"
@@ -112,7 +104,6 @@
           draggable="false"
         />
 
-        <!-- Pêndulo: cabo + garra + pelúcia presa girando juntos a partir da argola -->
         <div class="claw-pendulum" id="clawPendulum">
           <div class="claw-cable" id="clawCable"></div>
           <div class="claw-head" id="clawHead">
@@ -133,7 +124,6 @@
           </div>
         </div>
 
-        <!-- Pelúcia caindo dentro da saída -->
         <img
           id="droppingPlush"
           class="dropping-plush hidden"
@@ -142,7 +132,6 @@
           draggable="false"
         />
 
-        <!-- Cesto de saída -->
         <div class="chute-wrap" id="chuteWrap">
           <img
             id="chuteImg"
@@ -154,7 +143,6 @@
           <span class="chute-label">SAÍDA</span>
         </div>
 
-        <!-- Badge de chance e pity -->
         <div class="hud-stats">
           <div class="stats-pill">
             <span>CHANCE: <b id="chanceText">12%</b></span>
@@ -164,11 +152,9 @@
           <div class="tier-caption" id="tierNameText">MÁQUINA MÉDIA</div>
         </div>
 
-        <!-- Notificação rápida -->
         <div class="toast hidden" id="toastBanner"></div>
       </section>
 
-      <!-- Mesa de controles -->
       <section class="controls-deck" aria-label="Controles da garra">
         <div class="arrows-group">
           <button id="btnLeft" class="arrow-btn" type="button" aria-label="Mover para esquerda">
@@ -213,7 +199,6 @@
         </button>
       </section>
 
-      <!-- Rodapé de informações -->
       <footer class="bottom-info">
         <div class="info-card pity-card">
           <div class="card-title">PITY SYSTEM:</div>
@@ -229,7 +214,6 @@
         </div>
       </footer>
 
-      <!-- Modal de vitória -->
       <div class="modal-backdrop hidden" id="winModal" role="dialog" aria-modal="true">
         <div class="modal-box">
           <img id="winPrizeImg" src="assets/urso_pelucia.png" alt="Pelúcia ganha" draggable="false" />
@@ -239,7 +223,6 @@
         </div>
       </div>
 
-      <!-- Modal de frete grátis -->
       <div class="modal-backdrop hidden" id="shipModal" role="dialog" aria-modal="true">
         <div class="modal-box">
           <img src="assets/urso_pelucia.png" alt="Pacote pronto" draggable="false" />
@@ -251,6 +234,15 @@
     </section>
   </main>
 
-  <script src="script.js"></script>
+  <div id="debugError" style="display:none;position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#5c1111;color:#fff;border:2px solid #ff8888;border-radius:8px;padding:10px;font-family:monospace;font-size:12px;line-height:1.4;white-space:pre-wrap;word-break:break-word;"></div>
+  <script>
+    window.addEventListener("error", function (ev) {
+      var box = document.getElementById("debugError");
+      if (!box) return;
+      box.style.display = "block";
+      box.textContent = "ERRO JS: " + (ev.message || "desconhecido") + " (linha " + (ev.lineno || "?") + ")";
+    });
+  </script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>
